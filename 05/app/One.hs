@@ -38,7 +38,7 @@ data Button = Append Int
 apply :: Int -> Button -> Int
 apply 0 = \case
     Append  x   -> x
-    Times   x   -> x
+    Times   _   -> 0
     Divide  _   -> 0
     Replace 0 y -> y
     Replace _ _ -> 0
