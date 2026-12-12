@@ -1,6 +1,6 @@
 module Main (main) where
 
-import One (solve)
+import Two (solve)
 
 main :: IO ()
 main = do
