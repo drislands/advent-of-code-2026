@@ -1,0 +1,19 @@
+get one of the corners (1)
+get the two neighbors  (2,6)
+pick one of those two neighbors randomly (6)
+mark the corner and that neighbor as seen (1,6)
+
+run Process(corner) starting with the neighbor (6)
+
+mark the other corner as seen (2)
+run Process(not) on this other neighbor (2)
+
+Process:
+ for this light, get all unseen neighbors (6 -> 7,11)
+ if (corner), get the neighbor that's an edge (11)
+ if NOT, get the neighbor that has two seen neighbors
+ mark it as seen, give it (x,y+1)
+ if (corner), check if this is a corner
+   if it isn't, repeat. otherwise done
+ if NOT, check if this is an edge
+   if it isn't, repeat. otherwise done

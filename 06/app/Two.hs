@@ -22,7 +22,7 @@ solve :: String -> Int
 solve s = 
     let grid   = toGrid s
         middle = middleOfGrid grid
-    in undefined
+    in  undefined
 
 
 -- Part 1 functions
@@ -109,18 +109,17 @@ walkRow :: Int -> Bool -> GridMonad ()
 walkRow previous expectCorner = do
     (l,gm) <- get
     g <- ask
-    let (x,y) = getMaxCoords gm
-        nextC = (x,y+1)
-        (es,hs) = if expectCorner then (2,3) else (3,4)
-    pls'  <- filterM ((flip hasAtMostNNeighbors) hs) $ Set.toList $ getLights previous g
-    pls'' <- if not expectCorner then filterM hasTwoSeenNeighbors pls' else pure pls'
-    let pls = Set.fromList pls''
-    case Set.toList $ Set.difference pls l of
-        [next] -> do
+    let (x,y)    = getMaxCoords gm
+        nextC    = (x,y+1)
+        (endSides,hnf) = if expectCorner then (2,(flip hasAtMostNNeighbors) 3) else (3,hasTwoSeenNeighbors)
+        unseen   = Set.difference (getLights previous g) l
+    ls <- filterM hnf $ Set.toList unseen
+    case ls of
+        [next] -> do 
             let gm' = Map.insert nextC next gm
                 l'  = Set.insert next l
             put (l',gm')
-            done <- hasAtMostNNeighbors next es
+            done <- hasAtMostNNeighbors next endSides
             when (not done) $ walkRow next expectCorner
         oops -> error $ concat [ "Bad number of differences for "
                             , show previous
