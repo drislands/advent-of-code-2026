@@ -21,7 +21,6 @@ import Control.Monad.Reader
 solve :: String -> Int
 solve s = 
     let grid   = toGrid s
-        middle = middleOfGrid grid
     in  undefined
 
 
@@ -46,21 +45,18 @@ type GridMap = Map Coord Int
 
 type GridMonad a = StateT (Lights,GridMap) (Reader Grid) a
 
+getCoords :: GridMap -> Int -> Maybe Coord
+getCoords gm n = case Map.toList $ Map.filter (==n) gm of
+    [(c,_)] -> Just c
+    _ -> Nothing
+
 runGM :: Grid -> Lights -> GridMap -> GridMonad () -> GridMap
 runGM g l gm action = (snd . snd) $ (flip runReader) g $ runStateT action (l,gm)
 
-gridToMap :: Grid -> GridMap
-gridToMap g = 
+gridToMap :: Grid -> Maybe GridMap
+gridToMap g = do
     let corners = findCorners g
-        start   = head $ Set.toList corners
-        
-    in undefined
-
-something :: Grid -> Maybe GridMap
-something g = do
-    let corners = findCorners g
-        edges   = findEdges g
-    (start,corners') <- uncons $ Set.toList corners
+    (start,_) <- uncons $ Set.toList corners
     lights <- Map.lookup start g
     case Set.toList lights of
         [e1,e2] -> do
@@ -68,9 +64,6 @@ something g = do
                 gm' = runGM g (Set.fromList [start,e1]) gm $ do
                     walkRow e1 True 
                     walkNewRow 1 e2
-                    -- modify (second (Map.insert (1,0) e2)) 
-                    -- modify (first (Set.insert e2)) 
-                    -- walkRow e2 False
             pure gm'
 
         _ -> error $ "The corner at " <> show start <> " has a weird " <>
@@ -80,46 +73,37 @@ walkNewRow :: Int -> Int -> GridMonad ()
 walkNewRow newX current = do
     (l,gm) <- get
     g <- ask
-    expectCorner <- hasAtMostNNeighbors current 2
+    expectCorner <- hasAtMostNNeighbors 2 current
     let gm' = Map.insert (newX,0) current gm
         l'  = Set.insert current l
     put (l',gm')
-    nexts <- filterM hasTwoSeenNeighbors $ Set.toList $ Set.difference (getLights current g) l
+    walkRow current expectCorner
+    (l'',_) <- get
+    nexts <- filterM (fmap not . hasTwoSeenNeighbors) $ Set.toList $ Set.difference (getLights current g) l''
     case nexts of
-        [next] -> do
-            walkRow next expectCorner
-            (l'',_) <- get
-            let afters = getLights next g `Set.difference` l''
-            case Set.toList afters of
-                [after] -> do
-                    walkNewRow (newX+1) after
-                [] -> pure ()
-                oops -> error $ concat [ "Bad number of next lights for "
-                                    , show next
-                                    , ": "
-                                    , show oops
-                               ]
+        [next] -> walkNewRow (newX+1) next
+        []     -> pure ()
         oops -> error $ concat [ "Bad number of next lights for "
                                , show current
                                , ": "
                                , show oops
+                               , " : lights : "
+                               , show l'
                                ]
 
 walkRow :: Int -> Bool -> GridMonad ()
 walkRow previous expectCorner = do
     (l,gm) <- get
     g <- ask
-    let (x,y)    = getMaxCoords gm
-        nextC    = (x,y+1)
-        (endSides,hnf) = if expectCorner then (2,(flip hasAtMostNNeighbors) 3) else (3,hasTwoSeenNeighbors)
+    let (endSides,hnf) = if expectCorner 
+            then (2,hasAtMostNNeighbors 3) 
+            else (3,hasTwoSeenNeighbors)
         unseen   = Set.difference (getLights previous g) l
     ls <- filterM hnf $ Set.toList unseen
     case ls of
         [next] -> do 
-            let gm' = Map.insert nextC next gm
-                l'  = Set.insert next l
-            put (l',gm')
-            done <- hasAtMostNNeighbors next endSides
+            markLightSeen next
+            done <- hasAtMostNNeighbors endSides next
             when (not done) $ walkRow next expectCorner
         oops -> error $ concat [ "Bad number of differences for "
                             , show previous
@@ -129,11 +113,19 @@ walkRow previous expectCorner = do
                             , show gm
                             ]
 
+markLightSeen :: Int -> GridMonad()
+markLightSeen n = do
+    (l,gm) <- get
+    let nextC = second (+1) $ getMaxCoords gm
+        gm' = Map.insert nextC n gm
+        l'  = Set.insert n l
+    put (l',gm')
+
 getMaxCoords :: GridMap -> Coord
 getMaxCoords = fst . Map.findMax
 
 hasAtMostNNeighbors :: Int -> Int -> GridMonad Bool
-hasAtMostNNeighbors x n = do
+hasAtMostNNeighbors n x = do
     g <- ask
     pure $ Set.size (getLights x g) <= n
 
@@ -151,10 +143,6 @@ getLights n g = case Map.lookup n g of
 ask' :: GridMonad Grid
 ask' = lift ask
 
-setWithOnly :: Lights -> Lights -> Lights -> Lights
-setWithOnly with without ns =
-    Set.intersection with ns `Set.difference` without
-    
 
 -- parsing
 parse :: String -> Maybe [(Int,Int)]
