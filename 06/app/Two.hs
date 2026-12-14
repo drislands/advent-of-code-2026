@@ -1,3 +1,5 @@
+{-# LANGUAGE OverloadedLists #-}
+
 module Two where
 
 import Prelude hiding (last)
@@ -35,7 +37,7 @@ middleOfGrid g =
     let depth = floor $ ((sqrt $ fromIntegral $ Map.size g) - 3) / 2
         corners = findCorners g
         edges   = findEdges g
-    in case Set.toList $ fst $ findNextMiddles corners edges depth g of
+    in case fst $ findNextMiddles corners edges depth g of
         [x] -> x
         _   -> (-1)
 
@@ -46,7 +48,7 @@ type GridMap = Map Coord Int
 type GridMonad a = StateT (Lights,GridMap) (Reader Grid) a
 
 getCoords :: GridMap -> Int -> Maybe Coord
-getCoords gm n = case Map.toList $ Map.filter (==n) gm of
+getCoords gm n = case Map.filter (==n) gm of
     [(c,_)] -> Just c
     _ -> Nothing
 
@@ -58,7 +60,7 @@ gridToMap g = do
     let corners = findCorners g
     (start,_) <- uncons $ Set.toList corners
     lights <- Map.lookup start g
-    case Set.toList lights of
+    case lights of
         [e1,e2] -> do
             let gm = Map.insert (0,1) e1 $ Map.singleton (0,0) start
                 gm' = runGM g (Set.fromList [start,e1]) gm $ do
@@ -83,12 +85,16 @@ walkNewRow newX current = do
     case nexts of
         [next] -> walkNewRow (newX+1) next
         []     -> pure ()
-        oops -> error $ concat [ "Bad number of next lights for "
+        _      -> error $ concat $ oops nexts l'
+  where
+    -- the error message is ambiguous otherwise
+    oops :: [Int] -> Lights -> [String]
+    oops nexts l = [ "Bad number of next lights for "
                                , show current
                                , ": "
-                               , show oops
+                               , show nexts
                                , " : lights : "
-                               , show l'
+                               , show l
                                ]
 
 walkRow :: Int -> Bool -> GridMonad ()
@@ -105,10 +111,13 @@ walkRow previous expectCorner = do
             markLightSeen next
             done <- hasAtMostNNeighbors endSides next
             when (not done) $ walkRow next expectCorner
-        oops -> error $ concat [ "Bad number of differences for "
+        _ -> error $ concat $ oops ls gm
+  where
+    oops :: [Int] -> GridMap -> [String]
+    oops ls gm = [ "Bad number of differences for "
                             , show previous
                             , ": "
-                            , show oops
+                            , show ls
                             , " ; GM: "
                             , show gm
                             ]
