@@ -11,27 +11,29 @@ import Data.Either
 type Coord = (Int,Int)
 data Delta = Plus Int
            | Minus Int
+    deriving (Show)
 type Deltas = (Delta,Delta)
 
 data Instruction = At Coord
                  | From Deltas String
                  | Between String String
+    deriving (Show)
 
 type LocationMap = Map String Instruction
 
 solve :: String -> Coord
 solve s =
-  let parsed = fromRight [] $ parse (parseInput <* eof) "" s
+  let parsed = concat $ rights $ map (parse (parseInput <* eof) "") (lines s)
       lm = Map.fromList parsed
       mDest = process "SHOVEL" lm
   in case mDest of
-    Just c -> c
-    Nothing -> error "no shovel?!?"
+      Right c -> c
+      Left e -> error e
 
 -- processing
-process :: String -> LocationMap -> Maybe Coord
+process :: String -> LocationMap -> Either String Coord
 process location lm = do
-  i <- Map.lookup location lm
+  i <- lookupEither location lm
   case i of
     At c -> pure c
     From ds dest -> do
@@ -43,6 +45,11 @@ process location lm = do
       let halfX = (x1 + x2) `div` 2
           halfY = (y1 + y2) `div` 2
       pure (halfX,halfY)
+
+lookupEither :: String -> LocationMap -> Either String Instruction
+lookupEither s lm = case Map.lookup s lm of
+    Just c -> Right c
+    Nothing -> Left $ "Could not find " <> s
 
 apply :: Deltas -> Coord -> Coord
 apply (dx,dy) (x,y) = (apply' dx x,apply' dy y)
@@ -61,7 +68,7 @@ parseInput = many parseEntry
 parseEntry :: Parser Command
 parseEntry = do
   command <- parseCommand
-  _ <- optional PC.newline
+  skipMany (oneOf " \t\r\n")
   return command
 
 parseCommand :: Parser Command
@@ -69,8 +76,8 @@ parseCommand = choice (map try commandParsers)
 
 commandParsers :: [Parser Command]
 commandParsers = [ parseAt
-                 , parseFrom
                  , parseBetween
+                 , parseFrom
                  ]
 
 parseLocation :: Parser String
