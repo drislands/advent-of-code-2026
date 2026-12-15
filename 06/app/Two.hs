@@ -20,10 +20,49 @@ import Control.Monad.State
 import Control.Monad.Reader
 
 
-solve :: String -> Int
+solve :: String -> Coord
 solve s = 
     let grid   = toGrid s
-    in  undefined
+    in  case gridToMap grid of
+        Just gm -> 
+            let (ox,oy) = getCoordsOf 1 gm
+                anchor@((ax,ay),_) =   ((47,30),1)
+                (dx,dy) = (ax-ox,ay-oy)
+                others = [ ((29,59),2)
+                         , ((56,35),3)
+                         ] :: [(Coord,Int)]
+                goal   = 2026
+                gm'    = translate (+dx) (+dy) gm
+                flipV  = flipVertical ay
+                flipH  = flipHorizontal ax
+                rot8   = rotate (fst anchor)
+
+                attempts = [ replicate r rot8 <> replicate v flipV <> replicate h flipH
+                           | r <- [0..3]
+                           , v <- [0..1]
+                           , h <- [0..1]
+                           ]
+            in  case filter (match others) $ map (`applyTo` gm') attempts of
+                (gm'':_) -> case Map.filter (==goal) gm'' of
+                    [c] -> fst c
+                    oops -> error $ "Weird map: " <> show oops
+                oops -> error $ "weird map count: " <> show (length oops)
+        Nothing -> error "Couldn't make gridmap!"
+match :: [(Coord,Int)] -> GridMap -> Bool
+match [] _ = True
+match ((c,n):rest) gm = case Map.lookup c gm of
+    Just n' | n' == n -> match rest gm
+    _ -> False
+applyTo :: [GridMap -> GridMap] -> GridMap -> GridMap
+applyTo [] gm = gm
+applyTo (f:fs) gm = 
+    let gm' = f gm
+    in  applyTo fs gm'
+getCoordsOf :: Int -> GridMap -> Coord
+getCoordsOf n gm = case Map.filter (==n) gm of
+    [(c,_)] -> c
+    _ -> error $ "There's no " <> show n <> ", or there's too many!"
+
 
 
 -- Part 1 functions
@@ -46,11 +85,6 @@ type Coord = (Int,Int)
 type GridMap = Map Coord Int
 
 type GridMonad a = StateT (Lights,GridMap) (Reader Grid) a
-
-getCoords :: GridMap -> Int -> Maybe Coord
-getCoords gm n = case Map.filter (==n) gm of
-    [(c,_)] -> Just c
-    _ -> Nothing
 
 runGM :: Grid -> Lights -> GridMap -> GridMonad () -> GridMap
 runGM g l gm action = (snd . snd) $ (flip runReader) g $ runStateT action (l,gm)
@@ -152,6 +186,21 @@ getLights n g = case Map.lookup n g of
 ask' :: GridMonad Grid
 ask' = lift ask
 
+-- map transformation
+rotate :: Coord -> GridMap -> GridMap
+rotate (px,py) = Map.mapKeys $ \(x,y) ->
+    let dx = x - px
+        dy = y - py
+    in (px + dy, py - dx)
+
+translate :: (Int -> Int) -> (Int -> Int) -> GridMap -> GridMap
+translate fx fy = Map.mapKeys (\(x,y) -> (fx x,fy y))
+
+flipVertical :: Int -> GridMap -> GridMap
+flipVertical py = translate id (\y -> py*2 - y)
+
+flipHorizontal :: Int -> GridMap -> GridMap
+flipHorizontal px = translate (\x -> px*2 - x) id
 
 -- parsing
 parse :: String -> Maybe [(Int,Int)]
