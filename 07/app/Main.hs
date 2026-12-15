@@ -1,4 +1,8 @@
 module Main (main) where
 
+import One
+
 main :: IO ()
-main = putStrLn "Hello, Haskell!"
+main = do
+  contents <- readFile "input.txt"
+  print $ solve contents
