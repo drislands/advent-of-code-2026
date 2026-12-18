@@ -9,7 +9,15 @@ main = do
     contents <- readFile "input.txt"
     let b = mkBoard contents
         b' = deduceToCompletion b
-    print $ compareBoards b b'
+    print $ getCosts b'
+
+
+printBoard :: Board -> IO ()
+printBoard b = do
+    let ((mx,my),_) = Map.findMax b
+    flip mapM_ [0..my] $ \y -> do
+        let dots = map show $ catMaybes $ flip map [0..mx] $ \x -> Map.lookup (x,y) b
+        putStrLn $ concat dots
 
 data Spot = Obstruction
           | Damaged
@@ -67,19 +75,14 @@ mkBoard = snd . foldl go ((0,0),Map.empty)
             in  ((x+1,y),b')
         Nothing -> ((0,y+1),b)
 
-compareBoards :: Board -> Board -> Int
-compareBoards old new =
-    let old' = Map.filter (/= Damaged) old
-        new' = Map.filter (/= Damaged) new
-        diff = Map.difference new' old'
-        costs = map getCost $ Map.toList diff
-    in sum costs
-  where
-    getCost :: ((Int,Int),Spot) -> Int
-    getCost ((x,y),spot) =
-        let mult = 1 + (x * 1000) + y
-            base = cost spot
-        in mult * base
+getCosts :: Board -> Int
+getCosts = sum . map getCost . Map.toList
+
+getCost :: ((Int,Int),Spot) -> Int
+getCost ((x,y),spot) =
+    let mult = 1 + (x * 1000) + y
+        base = cost spot
+    in mult * base
 
 
 deduceToCompletion :: Board -> Board
@@ -96,8 +99,10 @@ deduceBoard b = Map.mapWithKey update b
 
 deduceSpot :: Coord -> Board -> Maybe Spot
 deduceSpot c@(x,y) b = case getConnectionOptions c b of
-    [n1,n2] -> Just $ pickSpot n1 n2
-    _ -> Nothing
+    [(n1,_),(n2,_)] -> Just $ pickSpot n1 n2
+    ns -> case filter ((/= Damaged) . snd) ns of
+        [(n1,_),(n2,_)] -> Just $ pickSpot n1 n2
+        _ -> Nothing
   where
     pickSpot (x1,y1) (x2,y2) 
         | (x1 < x && x2 > x) || (x2 < x && x1 > x) = Horizontal
@@ -108,7 +113,7 @@ deduceSpot c@(x,y) b = case getConnectionOptions c b of
         | (x1 > x && y2 < y) || (x2 > x && y1 < y) = CornerL
         | otherwise = undefined
 
-getConnectionOptions :: Coord -> Board -> [Coord]
+getConnectionOptions :: Coord -> Board -> [(Coord,Spot)]
 getConnectionOptions c@(x,y) b = 
     catMaybes $ case Map.lookup c b of
         Just Damaged -> [n,e,s,w]
@@ -119,14 +124,14 @@ getConnectionOptions c@(x,y) b =
         _ -> []
   where
     n = case Map.lookup (x,y-1) b of
-        Just neighbor | neighbor `elem` [Damaged,Vertical,CornerF,Corner7] -> Just (x,y-1)
+        Just neighbor | neighbor `elem` [Damaged,Vertical,CornerF,Corner7] -> (,neighbor) <$> Just (x,y-1)
         _ -> Nothing
     s = case Map.lookup (x,y+1) b of
-        Just neighbor | neighbor `elem` [Damaged,Vertical,CornerL,CornerJ] -> Just (x,y+1)
+        Just neighbor | neighbor `elem` [Damaged,Vertical,CornerL,CornerJ] -> (,neighbor) <$> Just (x,y+1)
         _ -> Nothing
     e = case Map.lookup (x+1,y) b of
-        Just neighbor | neighbor `elem` [Damaged,Horizontal,Corner7,CornerJ] -> Just (x+1,y)
+        Just neighbor | neighbor `elem` [Damaged,Horizontal,Corner7,CornerJ] -> (,neighbor) <$> Just (x+1,y)
         _ -> Nothing
     w = case Map.lookup (x-1,y) b of
-        Just neighbor | neighbor `elem` [Damaged,Horizontal,CornerL,CornerF] -> Just (x-1,y)
+        Just neighbor | neighbor `elem` [Damaged,Horizontal,CornerL,CornerF] -> (,neighbor) <$> Just (x-1,y)
         _ -> Nothing
